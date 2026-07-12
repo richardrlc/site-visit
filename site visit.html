@@ -1,0 +1,2215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NASSCO Field Terminal — GIS Inspector</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"/>
+
+<style>
+  /* ================================================================
+     DESIGN TOKENS — MD3 / Google Cloud Palette
+  ================================================================ */
+  :root {
+    /* Surface */
+    --bg-app:        #0f1117;
+    --bg-panel:      #1a1d27;
+    --bg-card:       #21253a;
+    --bg-input:      #2a2f47;
+    --bg-hover:      #2e3450;
+
+    /* Brand */
+    --primary:       #4f90f2;
+    --primary-dim:   #2563b4;
+    --primary-glow:  rgba(79,144,242,0.18);
+    --accent:        #00c4b4;
+    --accent-dim:    rgba(0,196,180,0.15);
+
+    /* Severity */
+    --sev-stable:    #34d399;
+    --sev-stable-bg: rgba(52,211,153,0.12);
+    --sev-alert:     #fbbf24;
+    --sev-alert-bg:  rgba(251,191,36,0.12);
+    --sev-critical:  #f87171;
+    --sev-critical-bg: rgba(248,113,113,0.12);
+
+    /* Text */
+    --text-primary:  #e8eaf6;
+    --text-secondary:#9099b8;
+    --text-muted:    #5c6484;
+    --text-label:    #7986cb;
+
+    /* Borders */
+    --border:        #2d3454;
+    --border-focus:  #4f90f2;
+
+    /* Typography */
+    --font-sans:     'Roboto', 'Google Sans', sans-serif;
+    --font-mono:     'Roboto Mono', monospace;
+
+    /* Panel */
+    --panel-width:   340px;
+    --header-h:      52px;
+
+    /* Shadows */
+    --shadow-card:   0 2px 12px rgba(0,0,0,0.4);
+    --shadow-popup:  0 8px 32px rgba(0,0,0,0.6);
+  }
+
+  /* ================================================================
+     RESET & BASE
+  ================================================================ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: var(--font-sans);
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* ================================================================
+     LAYOUT — SPLIT SCREEN
+  ================================================================ */
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  /* TOP HEADER BAR */
+  #top-bar {
+    height: var(--header-h);
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    z-index: 1000;
+    flex-shrink: 0;
+  }
+
+  #top-bar .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--primary);
+    text-transform: uppercase;
+  }
+
+  #top-bar .brand .logo-icon {
+    width: 28px; height: 28px;
+    background: var(--primary);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff;
+    font-size: 16px;
+  }
+
+  #top-bar .brand span.sub {
+    color: var(--text-secondary);
+    font-weight: 300;
+    letter-spacing: 0.02em;
+  }
+
+  #top-bar .spacer { flex: 1; }
+
+  #top-bar .status-pill {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+  }
+
+  #top-bar .status-pill .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--sev-stable);
+    animation: pulse-dot 2s infinite;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* BODY (PANEL + MAP) */
+  #body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ================================================================
+     LEFT PANEL
+  ================================================================ */
+  #left-panel {
+    width: var(--panel-width);
+    min-width: var(--panel-width);
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 500;
+  }
+
+  /* Tabs */
+  #panel-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .tab-btn {
+    flex: 1;
+    padding: 10px 4px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    transition: color 0.2s, border-color 0.2s;
+  }
+
+  .tab-btn:hover { color: var(--text-primary); background: var(--bg-hover); }
+
+  .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    background: var(--primary-glow);
+  }
+
+  .tab-btn .material-symbols-outlined { font-size: 16px; }
+
+  /* Panel Scroll Area */
+  #panel-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #panel-scroll::-webkit-scrollbar { width: 4px; }
+  #panel-scroll::-webkit-scrollbar-track { background: transparent; }
+  #panel-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* Tab content */
+  .tab-content { display: none; flex-direction: column; gap: 10px; }
+  .tab-content.active { display: flex; }
+
+  /* ================================================================
+     FORM SECTIONS
+  ================================================================ */
+  .form-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .section-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 12px;
+    background: rgba(255,255,255,0.03);
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-label);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .section-header .material-symbols-outlined { font-size: 15px; }
+  .section-header .collapse-icon { margin-left: auto; font-size: 14px; transition: transform 0.2s; }
+  .section-header.collapsed .collapse-icon { transform: rotate(-90deg); }
+
+  .section-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .section-body.collapsed { display: none; }
+
+  /* Form fields */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .field label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-label);
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 10px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%239099b8' d='M6 8L0 0h12z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 28px;
+    cursor: pointer;
+  }
+
+  .field textarea {
+    resize: vertical;
+    min-height: 56px;
+    font-size: 12px;
+  }
+
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px var(--primary-glow);
+  }
+
+  .field input::placeholder,
+  .field textarea::placeholder { color: var(--text-muted); }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  /* Toggle switch */
+  .field-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+  }
+
+  .field-toggle label {
+    font-size: 12px;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .toggle-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+  .toggle-slider {
+    position: absolute; inset: 0;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+  }
+
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    left: 3px; top: 50%;
+    transform: translateY(-50%);
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: transform 0.2s, background 0.2s;
+  }
+
+  .toggle-switch input:checked + .toggle-slider { background: var(--primary-dim); border-color: var(--primary); }
+  .toggle-switch input:checked + .toggle-slider::before { transform: translateX(16px) translateY(-50%); background: var(--primary); }
+
+  /* ================================================================
+     NODES LOG (Tab 2)
+  ================================================================ */
+  #nodes-log {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .node-item {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--sev-stable);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  .node-item:hover { background: var(--bg-hover); }
+  .node-item.sev-alert { border-left-color: var(--sev-alert); }
+  .node-item.sev-critical { border-left-color: var(--sev-critical); }
+
+  .node-item-header {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .node-type-badge {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    margin-left: auto;
+  }
+
+  .node-item-meta {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  .node-item-note {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-style: italic;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 32px 16px;
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  .empty-state .material-symbols-outlined { font-size: 40px; opacity: 0.4; }
+  .empty-state p { font-size: 12px; }
+
+  /* ================================================================
+     PANEL FOOTER — EXPORT BUTTON
+  ================================================================ */
+  #panel-footer {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-panel);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Stats bar */
+  #stats-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+
+  .stat-chip {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 8px;
+    text-align: center;
+  }
+
+  .stat-chip .val {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1;
+  }
+
+  .stat-chip .lbl {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn .material-symbols-outlined { font-size: 18px; }
+
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(79,144,242,0.35);
+  }
+
+  .btn-primary:hover {
+    background: #6ba3f5;
+    box-shadow: 0 4px 16px rgba(79,144,242,0.5);
+  }
+
+  .btn-secondary {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  .btn-secondary:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+  .btn-danger {
+    background: rgba(248,113,113,0.1);
+    border: 1px solid rgba(248,113,113,0.3);
+    color: var(--sev-critical);
+  }
+
+  .btn-danger:hover { background: rgba(248,113,113,0.2); }
+
+  /* ================================================================
+     MAP CONTAINER
+  ================================================================ */
+  #map-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Map overlay: coordinates display */
+  #coords-display {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    z-index: 999;
+    background: rgba(15,17,23,0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-secondary);
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+    display: flex; gap: 10px;
+  }
+
+  #coords-display span { color: var(--text-muted); }
+
+  /* Map overlay: tool hint */
+  #tool-hint {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 999;
+    background: rgba(15,17,23,0.9);
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 11px;
+    color: var(--primary);
+    pointer-events: none;
+    backdrop-filter: blur(4px);
+    display: none;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* ================================================================
+     LEAFLET OVERRIDES — Dark Theme
+  ================================================================ */
+  .leaflet-control-zoom a,
+  .leaflet-bar a {
+    background: var(--bg-card) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border) !important;
+  }
+
+  .leaflet-bar a:hover { background: var(--bg-hover) !important; }
+
+  .leaflet-control-layers {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    color: var(--text-primary) !important;
+    box-shadow: var(--shadow-card) !important;
+  }
+
+  .leaflet-control-layers-base label,
+  .leaflet-control-layers-overlays label {
+    color: var(--text-primary) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 12px !important;
+  }
+
+  .leaflet-control-attribution {
+    background: rgba(15,17,23,0.7) !important;
+    color: var(--text-muted) !important;
+    font-size: 9px !important;
+  }
+
+  .leaflet-control-attribution a { color: var(--primary) !important; }
+
+  .leaflet-draw-toolbar a {
+    background-color: var(--bg-card) !important;
+    border-color: var(--border) !important;
+  }
+
+  /* ================================================================
+     CUSTOM POPUP — NASSCO Node Cataloger
+  ================================================================ */
+  .nassco-popup .leaflet-popup-content-wrapper {
+    background: var(--bg-panel) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--shadow-popup) !important;
+    padding: 0 !important;
+    min-width: 280px;
+    max-width: 320px;
+  }
+
+  .nassco-popup .leaflet-popup-tip-container { display: none; }
+  .nassco-popup .leaflet-popup-content { margin: 0 !important; width: 100% !important; }
+  .nassco-popup .leaflet-popup-close-button {
+    color: var(--text-muted) !important;
+    font-size: 18px !important;
+    top: 8px !important;
+    right: 10px !important;
+  }
+
+  .popup-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .popup-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .popup-header .node-icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: var(--accent-dim);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent);
+    font-size: 18px;
+  }
+
+  .popup-header .node-id {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+  }
+
+  .popup-header .node-subtitle {
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .popup-body {
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .popup-field label {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-label);
+    margin-bottom: 3px;
+  }
+
+  .popup-field select,
+  .popup-field input,
+  .popup-field textarea {
+    width: 100%;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .popup-field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='%239099b8' d='M5 6L0 0h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    padding-right: 26px;
+  }
+
+  .popup-field select:focus,
+  .popup-field input:focus,
+  .popup-field textarea:focus { border-color: var(--primary); }
+
+  .popup-field textarea { resize: vertical; min-height: 48px; }
+
+  /* Severity selector */
+  .sev-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 5px;
+  }
+
+  .sev-btn {
+    padding: 5px 4px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-input);
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+
+  .sev-btn:hover { filter: brightness(1.2); }
+  .sev-btn.active-stable { background: var(--sev-stable-bg); border-color: var(--sev-stable); color: var(--sev-stable); }
+  .sev-btn.active-alert  { background: var(--sev-alert-bg);  border-color: var(--sev-alert);  color: var(--sev-alert); }
+  .sev-btn.active-critical { background: var(--sev-critical-bg); border-color: var(--sev-critical); color: var(--sev-critical); }
+
+  .popup-footer {
+    padding: 8px 14px 12px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .popup-footer .btn { flex: 1; padding: 8px; font-size: 11px; }
+
+  /* Coords in popup */
+  .popup-coords {
+    display: flex; gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    padding: 0 14px 6px;
+    justify-content: center;
+  }
+
+  /* ================================================================
+     LINE POPUP (Segment / Tramo)
+  ================================================================ */
+  .line-popup .leaflet-popup-content-wrapper {
+    background: var(--bg-panel) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    box-shadow: var(--shadow-popup) !important;
+    padding: 0 !important;
+    min-width: 260px;
+  }
+
+  .line-popup .leaflet-popup-tip-container { display: none; }
+  .line-popup .leaflet-popup-content { margin: 0 !important; width: 100% !important; }
+
+  /* ================================================================
+     CUSTOM MARKER ICONS
+  ================================================================ */
+  .custom-marker {
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    border: 2px solid rgba(255,255,255,0.3);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .custom-marker .inner {
+    transform: rotate(45deg);
+    font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    color: white;
+  }
+
+  /* ================================================================
+     TOAST NOTIFICATIONS
+  ================================================================ */
+  #toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px;
+    color: var(--text-primary);
+    box-shadow: var(--shadow-popup);
+    animation: toast-in 0.3s ease;
+    pointer-events: auto;
+    min-width: 220px;
+  }
+
+  .toast.success { border-left: 3px solid var(--sev-stable); }
+  .toast.warning { border-left: 3px solid var(--sev-alert); }
+  .toast.error   { border-left: 3px solid var(--sev-critical); }
+  .toast .material-symbols-outlined { font-size: 16px; }
+  .toast.success .material-symbols-outlined { color: var(--sev-stable); }
+  .toast.warning .material-symbols-outlined { color: var(--sev-alert); }
+  .toast.error   .material-symbols-outlined { color: var(--sev-critical); }
+
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  /* ================================================================
+     SCROLLBAR global
+  ================================================================ */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ================================================================
+     LEAFLET ICON FIX
+  ================================================================ */
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    vertical-align: middle;
+    line-height: 1;
+    user-select: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header id="top-bar">
+    <div class="brand">
+      <div class="logo-icon"><span class="material-symbols-outlined" style="font-size:16px">plumbing</span></div>
+      <div>
+        NASSCO <span class="sub" data-i18n="field_terminal">Field Terminal</span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="status-pill">
+      <div class="dot"></div>
+      <span id="status-text" data-i18n="status_active">MODO FIELD — ACTIVO</span>
+    </div>
+    <div class="status-pill" id="wo-badge" style="display:none">
+      <span class="material-symbols-outlined" style="font-size:12px">receipt_long</span>
+      <span id="wo-badge-text">WO — </span>
+    </div>
+  </header>
+
+  <div id="body">
+    <aside id="left-panel">
+      <div id="panel-tabs">
+        <button class="tab-btn active" data-tab="metadata" onclick="switchTab('metadata')">
+          <span class="material-symbols-outlined">assignment</span> <span data-i18n="tab_work">Trabajo</span>
+        </button>
+        <button class="tab-btn" data-tab="nodes" onclick="switchTab('nodes')">
+          <span class="material-symbols-outlined">hub</span> <span data-i18n="tab_nodes">Nodos</span>
+        </button>
+        <button class="tab-btn" data-tab="tools" onclick="switchTab('tools')">
+          <span class="material-symbols-outlined">build</span> <span data-i18n="tab_config">Config</span>
+        </button>
+      </div>
+
+      <div id="panel-scroll">
+
+        <div id="tab-metadata" class="tab-content active">
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">receipt_long</span>
+              <span data-i18n="sec_work_order">Orden de Trabajo</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div class="field-row">
+                <div class="field">
+                  <label data-i18n="lbl_wo">WO #</label>
+                  <input type="text" id="wo_number" placeholder="WO-2026-001" oninput="updateWoBadge()">
+                </div>
+                <div class="field">
+                  <label data-i18n="lbl_date">Fecha</label>
+                  <input type="date" id="inspection_date">
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_client">Cliente / Entidad</label>
+                <input type="text" id="client" data-i18n-holder="ph_client" placeholder="Municipio / Entidad propietaria">
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_city">Ciudad / Jurisdicción</label>
+                <input type="text" id="city" data-i18n-holder="ph_city" placeholder="Ciudad, Estado">
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_address">Dirección Física</label>
+                <input type="text" id="address" data-i18n-holder="ph_address" placeholder="Calle, intersección o referencia">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">verified</span>
+              <span data-i18n="sec_nassco_specs">Especificación NASSCO</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div class="field">
+                <label data-i18n="lbl_protocol">Protocolo NASSCO</label>
+                <select id="nassco_protocol">
+                  <option value="" data-i18n="opt_select">— Seleccionar —</option>
+                  <option value="PACP_SAN" data-i18n="opt_pacp_san">PACP — Sanitario (Alcantarillado)</option>
+                  <option value="PACP_STORM" data-i18n="opt_pacp_storm">PACP — Pluvial (Storm Drain)</option>
+                  <option value="MACP" data-i18n="opt_macp">MACP — Manhole Assessment</option>
+                  <option value="LACP" data-i18n="opt_lacp">LACP — Lateral Assessment</option>
+                  <option value="PACP_COMBINED" data-i18n="opt_pacp_comb">PACP — Sistema Combinado</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label data-i18n="lbl_material">Material (Pipe)</label>
+                  <select id="pipe_material">
+                    <option value="" data-i18n="opt_type">— Tipo —</option>
+                    <option value="VCP">VCP (Vitrified Clay)</option>
+                    <option value="PVC">PVC</option>
+                    <option value="RCP">RCP (Concrete)</option>
+                    <option value="HDPE">HDPE</option>
+                    <option value="CMP">CMP (Corrugated Metal)</option>
+                    <option value="DIP">DIP (Ductile Iron)</option>
+                    <option value="ABS">ABS</option>
+                    <option value="GRP">GRP / Fibra de Vidrio</option>
+                    <option value="PCCP">PCCP (Prestressed Concrete)</option>
+                    <option value="UNKNOWN" data-i18n="opt_unknown">Desconocido</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label data-i18n="lbl_diameter">Diámetro (in)</label>
+                  <select id="pipe_diameter">
+                    <option value="">— Ø —</option>
+                    <option value="4">4"</option>
+                    <option value="6">6"</option>
+                    <option value="8">8"</option>
+                    <option value="10">10"</option>
+                    <option value="12">12"</option>
+                    <option value="15">15"</option>
+                    <option value="18">18"</option>
+                    <option value="21">21"</option>
+                    <option value="24">24"</option>
+                    <option value="27">27"</option>
+                    <option value="30">30"</option>
+                    <option value="36">36"</option>
+                    <option value="42">42"</option>
+                    <option value="48">48"</option>
+                    <option value="60">60"</option>
+                    <option value="72">72"</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_objective">Objetivo de Inspección</label>
+                <select id="inspection_objective">
+                  <option value="" data-i18n="opt_obj_main">— Objetivo —</option>
+                  <option value="CONDITION_ASSESSMENT" data-i18n="opt_obj_ca">Evaluación de Condición (CA)</option>
+                  <option value="POST_CLEANING" data-i18n="opt_obj_pc">Post-Limpieza / Verificación</option>
+                  <option value="ROOT_CAUSE" data-i18n="opt_obj_rc">Análisis de Causa Raíz</option>
+                  <option value="REHAB_DESIGN" data-i18n="opt_obj_rd">Diseño de Rehabilitación</option>
+                  <option value="PRE_CONSTRUCTION" data-i18n="opt_obj_prc">Pre-Construcción</option>
+                  <option value="POST_CONSTRUCTION" data-i18n="opt_obj_poc">Post-Construcción (QA/QC)</option>
+                  <option value="MANHOLE_ONLY" data-i18n="opt_obj_mo">Inspección de Pozos únicamente</option>
+                  <option value="EMERGENCY" data-i18n="opt_obj_em">Respuesta de Emergencia</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">engineering</span>
+              <span data-i18n="sec_logistics">Ingeniería Logística</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div class="field">
+                <label data-i18n="lbl_cleaning">Limpieza Previa</label>
+                <select id="pre_cleaning">
+                  <option value="NONE" data-i18n="opt_cl_none">Sin Limpieza</option>
+                  <option value="HYD_JETTED" data-i18n="opt_cl_hydro">Hydrojetting (Alta Presión)</option>
+                  <option value="VAC_TRUCK" data-i18n="opt_cl_vac">Vacuum Truck</option>
+                  <option value="MECHANICALLY_CLEANED" data-i18n="opt_cl_mech">Limpieza Mecánica</option>
+                  <option value="COMBO_UNIT" data-i18n="opt_cl_combo">Combo Unit (Jet + Vac)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_hardware">Hardware Diagnóstico</label>
+                <select id="diagnostic_hardware">
+                  <option value="CCTV_CRAWLER" data-i18n="opt_hw_cctv">CCTV Crawler (Tractor)</option>
+                  <option value="PUSH_CAM" data-i18n="opt_hw_push">Push Camera</option>
+                  <option value="ZOOM_CAM" data-i18n="opt_hw_zoom">Zoom / Pan-Tilt Camera</option>
+                  <option value="LASER_PROFILING" data-i18n="opt_hw_laser">Laser Profiling</option>
+                  <option value="SONAR" data-i18n="opt_hw_sonar">Sonar / Acoustic</option>
+                  <option value="LIDAR" data-i18n="opt_hw_lidar">LiDAR 3D Scan</option>
+                  <option value="VISUAL_ONLY" data-i18n="opt_hw_visual">Visual / Sin equipo</option>
+                </select>
+              </div>
+              <div class="field-toggle">
+                <label for="bypass_plugs" data-i18n="lbl_bypass">Aislamiento Hidráulico (Bypass / Plugs)</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="bypass_plugs">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="field-toggle">
+                <label for="traffic_control" data-i18n="lbl_traffic">Control de Tráfico — Requiere MOT</label>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="traffic_control">
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="field">
+                <label data-i18n="lbl_site_notes">Observaciones Generales del Sitio</label>
+                <textarea id="site_notes" data-i18n-holder="ph_site_notes" placeholder="Condiciones de acceso, riesgos, estado superficial..."></textarea>
+              </div>
+            </div>
+          </div>
+
+        </div><div id="tab-nodes" class="tab-content">
+          <div id="nodes-log">
+            <div class="empty-state" id="nodes-empty">
+              <span class="material-symbols-outlined">location_off</span>
+              <p data-i18n="empty_nodes">Sin nodos registrados.<br>Use las herramientas de dibujo en el mapa.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-tools" class="tab-content">
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">language</span>
+              <span data-i18n="sec_language">Idioma / Language</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div class="field">
+                <label data-i18n="lbl_select_lang">Seleccionar Idioma</label>
+                <select id="lang_selector" onchange="changeLanguage(this.value)">
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">map</span>
+              <span data-i18n="sec_map_control">Control del Mapa</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div class="field">
+                <label data-i18n="lbl_center_map">Centrar mapa (Latitud, Longitud)</label>
+                <div class="field-row">
+                  <input type="number" id="center_lat" placeholder="Lat" step="any">
+                  <input type="number" id="center_lng" placeholder="Lng" step="any">
+                </div>
+              </div>
+              <button class="btn btn-secondary" onclick="centerMapOnInput()">
+                <span class="material-symbols-outlined">my_location</span>
+                <span data-i18n="btn_go_coords">Ir a Coordenadas</span>
+              </button>
+              <button class="btn btn-secondary" onclick="locateUser()">
+                <span class="material-symbols-outlined">gps_fixed</span>
+                <span data-i18n="btn_gps">Ubicación GPS del Dispositivo</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">tune</span>
+              <span data-i18n="sec_session">Acciones de Sesión</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <button class="btn btn-secondary" onclick="clearAllLayers()">
+                <span class="material-symbols-outlined">layers_clear</span>
+                <span data-i18n="btn_clear_geom">Limpiar Todas las Geometrías</span>
+              </button>
+              <button class="btn btn-danger" onclick="resetSession()">
+                <span class="material-symbols-outlined">restart_alt</span>
+                <span data-i18n="btn_reset_all">Reset Completo de Sesión</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="form-section">
+            <div class="section-header" onclick="toggleSection(this)">
+              <span class="material-symbols-outlined">info</span>
+              <span data-i18n="sec_about">Acerca de</span>
+              <span class="material-symbols-outlined collapse-icon">expand_more</span>
+            </div>
+            <div class="section-body">
+              <div style="font-size:11px; color:var(--text-secondary); line-height:1.7;">
+                <strong style="color:var(--text-primary)">NASSCO Field Terminal v2.0</strong><br>
+                <span data-i18n="about_compliant">Conforme a: PACP, MACP, LACP</span><br>
+                <span data-i18n="about_engine">Motor GIS: Leaflet.js 1.9.4</span><br>
+                <span data-i18n="about_zoom">Zoom Máx: 22 (overzooming 19→22)</span><br>
+                <span data-i18n="about_export">Exportación: GeoJSON (ArcGIS / QGIS)</span><br>
+                <span style="color:var(--text-muted)">© 2026 — NASSCO Terminal</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><div id="panel-footer">
+        <div id="stats-bar">
+          <div class="stat-chip">
+            <div class="val" id="stat-nodes">0</div>
+            <div class="lbl" data-i18n="stat_nodes">Nodos</div>
+          </div>
+          <div class="stat-chip">
+            <div class="val" id="stat-lines">0</div>
+            <div class="lbl" data-i18n="stat_lines">Tramos</div>
+          </div>
+          <div class="stat-chip">
+            <div class="val" id="stat-critical">0</div>
+            <div class="lbl" style="color:var(--sev-critical)" data-i18n="stat_critical">Críticos</div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="exportGeoJSON()">
+          <span class="material-symbols-outlined">download</span>
+          <span data-i18n="btn_export">Compilar y Exportar GeoJSON</span>
+        </button>
+      </div>
+    </aside>
+
+    <div id="map-container">
+      <div id="map"></div>
+      <div id="coords-display">
+        <span>LAT: </span><span id="coord-lat">—</span>
+        <span>LNG: </span><span id="coord-lng">—</span>
+        <span>ZOOM: </span><span id="coord-zoom">—</span>
+      </div>
+      <div id="tool-hint">
+        <span class="material-symbols-outlined" style="font-size:14px">touch_app</span>
+        <span id="tool-hint-text">Haga clic en el mapa para ubicar</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+<script>
+/* ================================================================
+   NASSCO FIELD TERMINAL — Core Application
+================================================================ */
+
+let currentLang = 'es';
+
+// Dictionary System
+const i18n = {
+  es: {
+    field_terminal: "Terminal de Campo",
+    status_active: "MODO FIELD — ACTIVO",
+    tab_work: "Trabajo",
+    tab_nodes: "Nodos",
+    tab_config: "Config",
+    sec_work_order: "Orden de Trabajo",
+    lbl_wo: "WO #",
+    lbl_date: "Fecha",
+    lbl_client: "Cliente / Entidad",
+    ph_client: "Municipio / Entidad propietaria",
+    lbl_city: "Ciudad / Jurisdicción",
+    ph_city: "Ciudad, Estado",
+    lbl_address: "Dirección Física",
+    ph_address: "Calle, intersección o referencia",
+    sec_nassco_specs: "Especificación NASSCO",
+    lbl_protocol: "Protocolo NASSCO",
+    opt_select: "— Seleccionar —",
+    opt_pacp_san: "PACP — Sanitario (Alcantarillado)",
+    opt_pacp_storm: "PACP — Pluvial (Storm Drain)",
+    opt_macp: "MACP — Manhole Assessment",
+    opt_lacp: "LACP — Lateral Assessment",
+    opt_pacp_comb: "PACP — Sistema Combinado",
+    lbl_material: "Material (Pipe)",
+    opt_type: "— Tipo —",
+    opt_unknown: "Desconocido",
+    lbl_diameter: "Diámetro (in)",
+    lbl_objective: "Objetivo de Inspección",
+    opt_obj_main: "— Objetivo —",
+    opt_obj_ca: "Evaluación de Condición (CA)",
+    opt_obj_pc: "Post-Limpieza / Verificación",
+    opt_obj_rc: "Análisis de Causa Raíz",
+    opt_obj_rd: "Diseño de Rehabilitación",
+    opt_obj_prc: "Pre-Construcción",
+    opt_obj_poc: "Post-Construcción (QA/QC)",
+    opt_obj_mo: "Inspección de Pozos únicamente",
+    opt_obj_em: "Respuesta de Emergencia",
+    sec_logistics: "Ingeniería Logística",
+    lbl_cleaning: "Limpieza Previa",
+    opt_cl_none: "Sin Limpieza",
+    opt_cl_hydro: "Hydrojetting (Alta Presión)",
+    opt_cl_vac: "Vacuum Truck",
+    opt_cl_mech: "Limpieza Mecánica",
+    opt_cl_combo: "Combo Unit (Jet + Vac)",
+    lbl_hardware: "Hardware Diagnóstico",
+    opt_hw_cctv: "CCTV Crawler (Tractor)",
+    opt_hw_push: "Push Camera",
+    opt_hw_zoom: "Zoom / Pan-Tilt Camera",
+    opt_hw_laser: "Laser Profiling",
+    opt_hw_sonar: "Sonar / Acoustic",
+    opt_hw_lidar: "LiDAR 3D Scan",
+    opt_hw_visual: "Visual / Sin equipo",
+    lbl_bypass: "Aislamiento Hidráulico (Bypass / Plugs)",
+    lbl_traffic: "Control de Tráfico — Requiere MOT",
+    lbl_site_notes: "Observaciones Generales del Sitio",
+    ph_site_notes: "Condiciones de acceso, riesgos, estado superficial...",
+    empty_nodes: "Sin nodos registrados.<br>Use las herramientas de dibujo en el mapa.",
+    sec_language: "Idioma / Language",
+    lbl_select_lang: "Seleccionar Idioma",
+    sec_map_control: "Control del Mapa",
+    lbl_center_map: "Centrar mapa (Latitud, Longitud)",
+    btn_go_coords: "Ir a Coordenadas",
+    btn_gps: "Ubicación GPS del Dispositivo",
+    sec_session: "Acciones de Sesión",
+    btn_clear_geom: "Limpiar Todas las Geometrías",
+    btn_reset_all: "Reset Completo de Sesión",
+    sec_about: "Acerca de",
+    about_compliant: "Conforme a: PACP, MACP, LACP",
+    about_engine: "Motor GIS: Leaflet.js 1.9.4",
+    about_zoom: "Zoom Máx: 22 (overzooming 19→22)",
+    about_export: "Exportación: GeoJSON (ArcGIS / QGIS)",
+    stat_nodes: "Nodos",
+    stat_lines: "Tramos",
+    stat_critical: "Críticos",
+    btn_export: "Compilar y Exportar GeoJSON",
+    // Toasts & Popups dynamic items
+    toast_ready: "NASSCO Field Terminal Listo",
+    toast_gps_err: "GPS no disponible en este dispositivo",
+    toast_gps_get: "Obteniendo ubicación GPS...",
+    toast_valid_coords: "Ingrese coordenadas válidas",
+    toast_clear_confirm: "¿Eliminar TODAS las geometrías del mapa?",
+    toast_reset_confirm: "¿Resetear completamente la sesión? Se perderán todos los datos.",
+    toast_geom_del: "Geometría eliminada",
+    toast_geom_up: "Geometría actualizada",
+    lbl_pipe_segment: "TRAMO / DUCTO — Segmento de Red",
+    lbl_up_node: "Nodo Upstream",
+    lbl_dn_node: "Nodo Downstream",
+    lbl_seg_sev: "Severidad del Tramo",
+    lbl_seg_notes: "Observaciones del Tramo",
+    lbl_save_seg: "Guardar Tramo",
+    lbl_nassco_struct: "Tipo de Estructura NASSCO",
+    lbl_op_tag: "Tag / Etiqueta del Operador",
+    lbl_sev_cond: "Severidad / Condición",
+    lbl_field_notes: "Observaciones de Campo",
+    lbl_cancel: "Cancelar",
+    lbl_save_node: "Guardar Nodo",
+    lbl_tramo: "TRAMO",
+    no_observations: "Sin observaciones",
+    mh_label: "Manhole / Pozo de Visita",
+    cb_label: "Catch Basin / Sumidero",
+    out_label: "Outfall / Descarga",
+    co_label: "Cleanout / Acceso Lateral",
+    jb_label: "Junction Box / Cámara de Unión",
+    di_label: "Drop Inlet / Inlet Box",
+    ls_label: "Lift Station / Estación de Bombeo",
+    iw_label: "Irrigation / Control Well",
+    aux_label: "Estructura Auxiliar (Otro)",
+    mh_desc: "Manhole Assessment Cert. Program",
+    cb_desc: "Captación pluvial superficial",
+    out_desc: "Punto de descarga al cuerpo receptor",
+    co_desc: "Lateral Assessment Cert. Program",
+    jb_desc: "Cámara de empalme subterránea",
+    di_desc: "Entrada de drenaje pluvial",
+    ls_desc: "Instalación de bombeo sanitario",
+    iw_desc: "Pozo de control / irrigación",
+    aux_desc: "Punto de acceso / estructura especial"
+  },
+  en: {
+    field_terminal: "Field Terminal",
+    status_active: "FIELD MODE — ACTIVE",
+    tab_work: "Work",
+    tab_nodes: "Nodes",
+    tab_config: "Config",
+    sec_work_order: "Work Order",
+    lbl_wo: "WO #",
+    lbl_date: "Date",
+    lbl_client: "Client / Entity",
+    ph_client: "Municipality / Asset Owner",
+    lbl_city: "City / Jurisdiction",
+    ph_city: "City, State",
+    lbl_address: "Physical Address",
+    ph_address: "Street, intersection or landmark",
+    sec_nassco_specs: "NASSCO Specification",
+    lbl_protocol: "NASSCO Protocol",
+    opt_select: "— Select —",
+    opt_pacp_san: "PACP — Sanitary Sewer",
+    opt_pacp_storm: "PACP — Storm Drain",
+    opt_macp: "MACP — Manhole Assessment",
+    opt_lacp: "LACP — Lateral Assessment",
+    opt_pacp_comb: "PACP — Combined System",
+    lbl_material: "Pipe Material",
+    opt_type: "— Type —",
+    opt_unknown: "Unknown",
+    lbl_diameter: "Diameter (in)",
+    lbl_objective: "Inspection Objective",
+    opt_obj_main: "— Objective —",
+    opt_obj_ca: "Condition Assessment (CA)",
+    opt_obj_pc: "Post-Cleaning / Verification",
+    opt_obj_rc: "Root Cause Analysis",
+    opt_obj_rd: "Rehabilitation Design",
+    opt_obj_prc: "Pre-Construction",
+    opt_obj_poc: "Post-Construction (QA/QC)",
+    opt_obj_mo: "Manhole Inspection Only",
+    opt_obj_em: "Emergency Response",
+    sec_logistics: "Logistics Engineering",
+    lbl_cleaning: "Pre-Cleaning",
+    opt_cl_none: "No Cleaning",
+    opt_cl_hydro: "Hydrojetting (High Pressure)",
+    opt_cl_vac: "Vacuum Truck",
+    opt_cl_mech: "Mechanical Cleaning",
+    opt_cl_combo: "Combo Unit (Jet + Vac)",
+    lbl_hardware: "Diagnostic Hardware",
+    opt_hw_cctv: "CCTV Crawler (Tractor)",
+    opt_hw_push: "Push Camera",
+    opt_hw_zoom: "Zoom / Pan-Tilt Camera",
+    opt_hw_laser: "Laser Profiling",
+    opt_hw_sonar: "Sonar / Acoustic",
+    opt_hw_lidar: "LiDAR 3D Scan",
+    opt_hw_visual: "Visual / No equipment",
+    lbl_bypass: "Hydraulic Isolation (Bypass / Plugs)",
+    lbl_traffic: "Traffic Control — MOT Required",
+    lbl_site_notes: "General Site Observations",
+    ph_site_notes: "Access conditions, risks, surface state...",
+    empty_nodes: "No recorded nodes.<br>Use the map drawing tools.",
+    sec_language: "Language / Idioma",
+    lbl_select_lang: "Select Language",
+    sec_map_control: "Map Control",
+    lbl_center_map: "Center map (Latitude, Longitude)",
+    btn_go_coords: "Go to Coordinates",
+    btn_gps: "Device GPS Location",
+    sec_session: "Session Actions",
+    btn_clear_geom: "Clear All Geometries",
+    btn_reset_all: "Complete Session Reset",
+    sec_about: "About",
+    about_compliant: "Compliant with: PACP, MACP, LACP",
+    about_engine: "GIS Engine: Leaflet.js 1.9.4",
+    about_zoom: "Max Zoom: 22 (overzooming 19→22)",
+    about_export: "Export format: GeoJSON (ArcGIS / QGIS)",
+    stat_nodes: "Nodes",
+    stat_lines: "Segments",
+    stat_critical: "Critical",
+    btn_export: "Compile & Export GeoJSON",
+    // Toasts & Popups dynamic items
+    toast_ready: "NASSCO Field Terminal Ready",
+    toast_gps_err: "GPS not available on this device",
+    toast_gps_get: "Fetching GPS location...",
+    toast_valid_coords: "Please enter valid coordinates",
+    toast_clear_confirm: "Delete ALL geometries from the map?",
+    toast_reset_confirm: "Reset session completely? All unsaved data will be lost.",
+    toast_geom_del: "Geometry deleted",
+    toast_geom_up: "Geometry updated",
+    lbl_pipe_segment: "PIPE SEGMENT — Network Conduit",
+    lbl_up_node: "Upstream Node",
+    lbl_dn_node: "Downstream Node",
+    lbl_seg_sev: "Segment Severity",
+    lbl_seg_notes: "Segment Observations",
+    lbl_save_seg: "Save Segment",
+    lbl_nassco_struct: "NASSCO Structure Type",
+    lbl_op_tag: "Operator Tag / Label",
+    lbl_sev_cond: "Severity / Condition",
+    lbl_field_notes: "Field Observations",
+    lbl_cancel: "Cancel",
+    lbl_save_node: "Save Node",
+    lbl_tramo: "SEGMENT",
+    no_observations: "No observations",
+    mh_label: "Manhole",
+    cb_label: "Catch Basin",
+    out_label: "Outfall",
+    co_label: "Cleanout",
+    jb_label: "Junction Box",
+    di_label: "Drop Inlet",
+    ls_label: "Lift Station",
+    iw_label: "Irrigation Well",
+    aux_label: "Auxiliary Structure (Other)",
+    mh_desc: "Manhole Assessment Cert. Program",
+    cb_desc: "Stormwater surface capture",
+    out_desc: "Discharge point to receiving waters",
+    co_desc: "Lateral Assessment Cert. Program",
+    jb_desc: "Subsurface junction chamber",
+    di_desc: "Storm drain inlet chamber",
+    ls_desc: "Sanitary pumping facility",
+    iw_desc: "Control / irrigation well",
+    aux_desc: "Access point / special structure"
+  }
+};
+
+function changeLanguage(lang) {
+  currentLang = lang;
+  
+  // Translate elements with data-i18n
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (i18n[lang][key]) {
+      el.innerHTML = i18n[lang][key];
+    }
+  });
+
+  // Translate placeholders
+  document.querySelectorAll('[data-i18n-holder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-holder');
+    if (i18n[lang][key]) {
+      el.placeholder = i18n[lang][key];
+    }
+  });
+
+  // Update dynamic lists like Node Logs and Map Popups if they exist
+  refreshNodeLog();
+}
+
+// ----------------------------------------------------------------
+// NASSCO NODE TYPES — CATALOGUE
+// ----------------------------------------------------------------
+function getNodeTypes() {
+  return [
+    { value: 'MH',    label: i18n[currentLang].mh_label,   icon: 'circle',          color: '#4f90f2', nassco: 'MACP',  desc: i18n[currentLang].mh_desc },
+    { value: 'CB',    label: i18n[currentLang].cb_label,   icon: 'water_drop',      color: '#00c4b4', nassco: 'PACP',  desc: i18n[currentLang].cb_desc },
+    { value: 'OUT',   label: i18n[currentLang].out_label,  icon: 'output',          color: '#7c6af7', nassco: 'PACP',  desc: i18n[currentLang].out_desc },
+    { value: 'CO',    label: i18n[currentLang].co_label,   icon: 'vertical_align_bottom', color: '#f59e0b', nassco: 'LACP', desc: i18n[currentLang].co_desc },
+    { value: 'JB',    label: i18n[currentLang].jb_label,   icon: 'merge',           color: '#ec4899', nassco: 'PACP',  desc: i18n[currentLang].jb_desc },
+    { value: 'DI',    label: i18n[currentLang].di_label,   icon: 'move_down',       color: '#06b6d4', nassco: 'PACP',  desc: i18n[currentLang].di_desc },
+    { value: 'LS',    label: i18n[currentLang].ls_label,   icon: 'pump',            color: '#f97316', nassco: 'PACP',  desc: i18n[currentLang].ls_desc },
+    { value: 'IW',    label: i18n[currentLang].iw_label,   icon: 'water',           color: '#84cc16', nassco: 'AUX',   desc: i18n[currentLang].iw_desc },
+    { value: 'AUX',   label: i18n[currentLang].aux_label,  icon: 'help_center',     color: '#94a3b8', nassco: 'AUX',   desc: i18n[currentLang].aux_desc },
+  ];
+}
+
+// Severity config
+const SEV_CONFIG = {
+  'Estable':  { key: 'stable',   color: '#34d399', lineColor: '#34d399', weight: 3 },
+  'Alerta':   { key: 'alert',    color: '#fbbf24', lineColor: '#fbbf24', weight: 4 },
+  'Crítico':  { key: 'critical', color: '#f87171', lineColor: '#f87171', weight: 5 },
+};
+
+// ----------------------------------------------------------------
+// APP STATE
+// ----------------------------------------------------------------
+let allLayers = [];        // { id, type:'marker'|'line'|'polygon', leafletLayer, properties }
+let nodeCounter = 0;
+let lineCounter = 0;
+let map;
+let drawnItems;
+
+// ----------------------------------------------------------------
+// MAP INITIALIZATION
+// ----------------------------------------------------------------
+function initMap() {
+  delete L.Icon.Default.prototype._getIconUrl;
+  L.Icon.Default.mergeOptions({
+    iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+    iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+    shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  });
+
+  map = L.map('map', {
+    center: [25.7617, -80.1918],
+    zoom: 17,
+    maxZoom: 22,
+    zoomControl: true,
+    attributionControl: true,
+  });
+
+  const esriSatellite = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: '© Esri, Maxar, Earthstar Geographics',
+      maxZoom: 22,
+      maxNativeZoom: 19,
+    }
+  ).addTo(map);
+
+  const osm = L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 22,
+      maxNativeZoom: 19,
+    }
+  );
+
+  const esriLabels = L.tileLayer(
+    'https://services.arcgisonline.com/arcgis/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: '© Esri',
+      maxZoom: 22,
+      maxNativeZoom: 19,
+      opacity: 0.85,
+      pane: 'shadowPane',
+    }
+  );
+
+  const baseLayers = {
+    '🛰️ Satellite (Esri)': esriSatellite,
+    '🗺️ OpenStreetMap': osm,
+  };
+  const overlays = {
+    '🏷️ Labels': esriLabels,
+  };
+
+  L.control.layers(baseLayers, overlays, { collapsed: true, position: 'topright' }).addTo(map);
+
+  drawnItems = new L.FeatureGroup();
+  map.addLayer(drawnItems);
+
+  const drawControl = new L.Control.Draw({
+    edit: {
+      featureGroup: drawnItems,
+      poly: { allowIntersection: false },
+      edit: true,
+      remove: true,
+    },
+    draw: {
+      marker: { title: 'NASSCO Node' },
+      polyline: {
+        shapeOptions: { color: '#4f90f2', weight: 3, opacity: 0.9 },
+        title: 'Network Segment / Pipe'
+      },
+      polygon: {
+        shapeOptions: { fillColor: '#4f90f2', fillOpacity: 0.15, color: '#4f90f2', weight: 2 },
+        title: 'Area Zone',
+        showArea: true,
+      },
+      rectangle: {
+        shapeOptions: { fillColor: '#7c6af7', fillOpacity: 0.1, color: '#7c6af7', weight: 2 },
+      },
+      circle: false,
+      circlemarker: false,
+    }
+  });
+
+  map.addControl(drawControl);
+
+  map.on(L.Draw.Event.CREATED, onLayerCreated);
+  map.on(L.Draw.Event.DELETED, onLayerDeleted);
+  map.on(L.Draw.Event.EDITED, onLayerEdited);
+
+  map.on('draw:drawstart', (e) => {
+    const hints = {
+      marker: currentLang === 'es' ? 'Haga clic para colocar un Nodo NASSCO' : 'Click to place a NASSCO Node',
+      polyline: currentLang === 'es' ? 'Haga clic para trazar el tramo — doble clic para finalizar' : 'Click to trace segment — double click to finish',
+      polygon: currentLang === 'es' ? 'Dibuje el perímetro del área — doble clic para cerrar' : 'Draw area perimeter — double click to close',
+      rectangle: currentLang === 'es' ? 'Arrastre para definir la zona rectangular' : 'Drag to define rectangular zone',
+    };
+    const hint = hints[e.layerType] || 'Drawing...';
+    showToolHint(hint);
+  });
+
+  map.on('draw:drawstop', () => hideToolHint());
+
+  map.on('mousemove', (e) => {
+    document.getElementById('coord-lat').textContent = e.latlng.lat.toFixed(7);
+    document.getElementById('coord-lng').textContent = e.latlng.lng.toFixed(7);
+  });
+
+  map.on('zoomend', () => {
+    document.getElementById('coord-zoom').textContent = map.getZoom();
+  });
+
+  document.getElementById('coord-zoom').textContent = map.getZoom();
+
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('inspection_date').value = today;
+}
+
+// ----------------------------------------------------------------
+// DRAW EVENT HANDLERS
+// ----------------------------------------------------------------
+function onLayerCreated(e) {
+  const type = e.layerType;
+  const layer = e.layer;
+  drawnItems.addLayer(layer);
+
+  if (type === 'marker') {
+    createNodeMarker(layer);
+  } else if (type === 'polyline') {
+    createSegmentLine(layer);
+  } else {
+    createGenericArea(layer, type);
+  }
+  updateStats();
+}
+
+function onLayerDeleted(e) {
+  e.layers.eachLayer((layer) => {
+    allLayers = allLayers.filter(l => l.leafletLayer !== layer);
+  });
+  refreshNodeLog();
+  updateStats();
+  showToast(i18n[currentLang].toast_geom_del, 'warning', 'delete');
+}
+
+function onLayerEdited(e) {
+  e.layers.eachLayer((layer) => {
+    const entry = allLayers.find(l => l.leafletLayer === layer);
+    if (entry && entry.type === 'marker') {
+      const ll = layer.getLatLng();
+      entry.properties.coordinates = [ll.lng, ll.lat];
+    }
+  });
+  showToast(i18n[currentLang].toast_geom_up, 'success', 'edit');
+}
+
+// ----------------------------------------------------------------
+// MARKER / NODE CREATION
+// ----------------------------------------------------------------
+function createNodeMarker(layer) {
+  nodeCounter++;
+  const id = `MH-${String(nodeCounter).padStart(3, '0')}`;
+  const latlng = layer.getLatLng();
+
+  const properties = {
+    id,
+    nassco_type: 'MH',
+    severity: 'Estable',
+    field_notes: '',
+    inspector_tag: '',
+    coordinates: [latlng.lng, latlng.lat],
+    created_at: new Date().toISOString(),
+  };
+
+  layer.properties = properties;
+  applyMarkerIcon(layer, 'MH', 'Estable');
+
+  layer.bindPopup(() => buildNodePopupContent(id, layer.getLatLng(), layer.properties), {
+    className: 'nassco-popup',
+    minWidth: 290,
+    maxWidth: 340,
+    autoPan: true,
+    closeButton: true,
+  });
+
+  allLayers.push({ id, type: 'marker', leafletLayer: layer, properties });
+  refreshNodeLog();
+
+  setTimeout(() => layer.openPopup(), 100);
+  showToast(`${id} OK`, 'success', 'add_location');
+}
+
+function applyMarkerIcon(layer, nasscoType, severity) {
+  const nodeTypes = getNodeTypes();
+  const nodeType = nodeTypes.find(t => t.value === nasscoType) || nodeTypes[0];
+  const sevColor = SEV_CONFIG[severity]?.color || '#34d399';
+  const bg = nodeType.color;
+
+  const iconHtml = `
+    <div style="
+      width:32px; height:32px;
+      background:${bg};
+      border:3px solid ${sevColor};
+      border-radius:50% 50% 50% 0;
+      transform:rotate(-45deg);
+      box-shadow:0 3px 10px rgba(0,0,0,0.5);
+      display:flex; align-items:center; justify-content:center;
+    ">
+      <span style="
+        transform:rotate(45deg);
+        font-family:'Material Symbols Outlined';
+        font-size:15px;
+        color:#fff;
+        line-height:1;
+        font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24;
+      ">${nodeType.icon}</span>
+    </div>`;
+
+  const icon = L.divIcon({
+    className: '',
+    html: iconHtml,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+    popupAnchor: [0, -36],
+  });
+
+  layer.setIcon(icon);
+}
+
+// ----------------------------------------------------------------
+// POPUP CONTENT BUILDER
+// ----------------------------------------------------------------
+function buildNodePopupContent(id, latlng, props) {
+  const nodeTypes = getNodeTypes();
+  const nodeType = nodeTypes.find(t => t.value === props.nassco_type) || nodeTypes[0];
+
+  const typeOptions = nodeTypes.map(t =>
+    `<option value="${t.value}" ${t.value === props.nassco_type ? 'selected' : ''}>${t.label}</option>`
+  ).join('');
+
+  const sevBtns = Object.keys(SEV_CONFIG).map(s =>
+    `<button class="sev-btn ${props.severity === s ? 'active-' + SEV_CONFIG[s].key : ''}"
+      onclick="setSeverity('${id}', '${s}', this)">${s}</button>`
+  ).join('');
+
+  return `
+  <div class="popup-inner">
+    <div class="popup-header">
+      <div class="node-icon">
+        <span class="material-symbols-outlined" style="font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24">${nodeType.icon}</span>
+      </div>
+      <div>
+        <div class="node-id" id="popup-id-${id}">${id}</div>
+        <div class="node-subtitle">${nodeType.nassco} — ${nodeType.desc}</div>
+      </div>
+    </div>
+    <div class="popup-body">
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_nassco_struct}</label>
+        <select id="popup-type-${id}" onchange="updateNodeType('${id}', this.value)">
+          ${typeOptions}
+        </select>
+      </div>
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_op_tag}</label>
+        <input type="text" id="popup-tag-${id}" placeholder="Ej: MH-23A..." value="${props.inspector_tag || ''}">
+      </div>
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_sev_cond}</label>
+        <div class="sev-selector" id="sev-selector-${id}">
+          ${sevBtns}
+        </div>
+      </div>
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_field_notes}</label>
+        <textarea id="popup-notes-${id}" placeholder="...">${props.field_notes || ''}</textarea>
+      </div>
+    </div>
+    <div class="popup-coords">
+      <span>📍 ${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}</span>
+    </div>
+    <div class="popup-footer">
+      <button class="btn btn-secondary" onclick="cancelNode('${id}')">
+         ${i18n[currentLang].lbl_cancel}
+      </button>
+      <button class="btn btn-primary" onclick="saveNode('${id}')">
+         ${i18n[currentLang].lbl_save_node}
+      </button>
+    </div>
+  </div>`;
+}
+
+// ----------------------------------------------------------------
+// NODE OPERATIONS
+// ----------------------------------------------------------------
+function updateNodeType(id, newType) {
+  const entry = allLayers.find(l => l.id === id);
+  if (!entry) return;
+
+  entry.properties.nassco_type = newType;
+  applyMarkerIcon(entry.leafletLayer, newType, entry.properties.severity);
+  
+  // Refresh Content dynamically
+  const latlng = entry.leafletLayer.getLatLng();
+  entry.leafletLayer.setPopupContent(buildNodePopupContent(id, latlng, entry.properties));
+}
+
+function setSeverity(id, severity, btn) {
+  const entry = allLayers.find(l => l.id === id);
+  if (!entry) return;
+
+  entry.properties.severity = severity;
+  applyMarkerIcon(entry.leafletLayer, entry.properties.nassco_type, severity);
+
+  const latlng = entry.leafletLayer.getLatLng();
+  entry.leafletLayer.setPopupContent(buildNodePopupContent(id, latlng, entry.properties));
+}
+
+function saveNode(id) {
+  const entry = allLayers.find(l => l.id === id);
+  if (!entry) return;
+
+  const tagEl = document.getElementById(`popup-tag-${id}`);
+  const notesEl = document.getElementById(`popup-notes-${id}`);
+
+  if (tagEl) entry.properties.inspector_tag = tagEl.value;
+  if (notesEl) entry.properties.field_notes = notesEl.value;
+
+  entry.leafletLayer.closePopup();
+  refreshNodeLog();
+  updateStats();
+}
+
+function cancelNode(id) {
+  const entry = allLayers.find(l => l.id === id);
+  if (entry) entry.leafletLayer.closePopup();
+}
+
+// ----------------------------------------------------------------
+// LINE / SEGMENT CREATION
+// ----------------------------------------------------------------
+function createSegmentLine(layer) {
+  lineCounter++;
+  const id = `SEG-${String(lineCounter).padStart(3, '0')}`;
+
+  const properties = {
+    id,
+    nassco_type: 'PIPE_SEGMENT',
+    severity: 'Estable',
+    field_notes: '',
+    up_node: '',
+    dn_node: '',
+    created_at: new Date().toISOString(),
+  };
+
+  layer.properties = properties;
+  applyLineStyle(layer, 'Estable');
+
+  layer.bindPopup(() => buildLinePopupContent(id, layer.properties), {
+    className: 'line-popup',
+    minWidth: 265,
+  });
+
+  allLayers.push({ id, type: 'line', leafletLayer: layer, properties });
+  refreshNodeLog();
+
+  setTimeout(() => layer.openPopup(), 100);
+}
+
+function applyLineStyle(layer, severity) {
+  const cfg = SEV_CONFIG[severity] || SEV_CONFIG['Estable'];
+  layer.setStyle({ color: cfg.lineColor, weight: cfg.weight, opacity: 0.9 });
+}
+
+function buildLinePopupContent(id, props) {
+  const sevBtns = Object.keys(SEV_CONFIG).map(s =>
+    `<button class="sev-btn ${props.severity === s ? 'active-' + SEV_CONFIG[s].key : ''}"
+      onclick="setLineSeverity('${id}', '${s}', this)">${s}</button>`
+  ).join('');
+
+  return `
+  <div class="popup-inner">
+    <div class="popup-header">
+      <div class="node-icon" style="background:rgba(79,144,242,0.2)">
+        <span class="material-symbols-outlined" style="color:var(--primary);font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24">route</span>
+      </div>
+      <div>
+        <div class="node-id">${id}</div>
+        <div class="node-subtitle">${i18n[currentLang].lbl_pipe_segment}</div>
+      </div>
+    </div>
+    <div class="popup-body">
+      <div class="field-row" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="popup-field">
+          <label>${i18n[currentLang].lbl_up_node}</label>
+          <input type="text" id="line-up-${id}" placeholder="MH-001" value="${props.up_node}">
+        </div>
+        <div class="popup-field">
+          <label>${i18n[currentLang].lbl_dn_node}</label>
+          <input type="text" id="line-dn-${id}" placeholder="MH-002" value="${props.dn_node}">
+        </div>
+      </div>
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_seg_sev}</label>
+        <div class="sev-selector" id="line-sev-${id}">${sevBtns}</div>
+      </div>
+      <div class="popup-field">
+        <label>${i18n[currentLang].lbl_seg_notes}</label>
+        <textarea id="line-notes-${id}" placeholder="">${props.field_notes}</textarea>
+      </div>
+    </div>
+    <div class="popup-footer">
+      <button class="btn btn-secondary" onclick="cancelLine('${id}')">${i18n[currentLang].lbl_cancel}</button>
+      <button class="btn btn-primary" onclick="saveLine('${id}')">${i18n[currentLang].lbl_save_seg}</button>
+    </div>
+  </div>`;
+}
+
+function setLineSeverity(id, severity, btn) {
+  const entry = allLayers.find(l => l.id === id);
+  if (!entry) return;
+  entry.properties.severity = severity;
+  applyLineStyle(entry.leafletLayer, severity);
+
+  entry.leafletLayer.setPopupContent(buildLinePopupContent(id, entry.properties));
+}
+
+function saveLine(id) {
+  const entry = allLayers.find(l => l.id === id);
+  if (!entry) return;
+
+  const upEl = document.getElementById(`line-up-${id}`);
+  const dnEl = document.getElementById(`line-dn-${id}`);
+  const notesEl = document.getElementById(`line-notes-${id}`);
+
+  if (upEl) entry.properties.up_node = upEl.value;
+  if (dnEl) entry.properties.dn_node = dnEl.value;
+  if (notesEl) entry.properties.field_notes = notesEl.value;
+
+  entry.leafletLayer.closePopup();
+  refreshNodeLog();
+  updateStats();
+}
+
+function cancelLine(id) {
+  const entry = allLayers.find(l => l.id === id);
+  if (entry) entry.leafletLayer.closePopup();
+}
+
+function createGenericArea(layer, type) {
+  const id = `ZONE-${Date.now()}`;
+  const properties = { id, type, severity: 'Estable', notes: '', created_at: new Date().toISOString() };
+  layer.properties = properties;
+  allLayers.push({ id, type: 'polygon', leafletLayer: layer, properties });
+  updateStats();
+}
+
+// ----------------------------------------------------------------
+// NODE LOG — LEFT PANEL
+// ----------------------------------------------------------------
+function refreshNodeLog() {
+  const container = document.getElementById('nodes-log');
+  const emptyState = document.getElementById('nodes-empty');
+
+  if (!container) return;
+
+  if (allLayers.length === 0) {
+    container.innerHTML = '';
+    container.appendChild(emptyState);
+    return;
+  }
+
+  container.innerHTML = '';
+
+  allLayers.forEach(entry => {
+    if (entry.type === 'polygon') return; 
+
+    const nodeTypes = getNodeTypes();
+    const nodeType = nodeTypes.find(t => t.value === entry.properties.nassco_type);
+    const iconName = entry.type === 'marker' ? (nodeType?.icon || 'location_on') : 'route';
+
+    const sevClass = { 'Estable': '', 'Alerta': 'sev-alert', 'Crítico': 'sev-critical' }[entry.properties.severity] || '';
+    const displayName = entry.properties.inspector_tag ? `${entry.id} — ${entry.properties.inspector_tag}` : entry.id;
+    const badge = entry.type === 'marker' ? (entry.properties.nassco_type || 'NODE') : i18n[currentLang].lbl_tramo;
+    const note = entry.properties.field_notes || i18n[currentLang].no_observations;
+
+    const div = document.createElement('div');
+    div.className = `node-item ${sevClass}`;
+    div.innerHTML = `
+      <div class="node-item-header">
+        <span class="material-symbols-outlined" style="font-size:15px;color:${nodeType?.color || '#4f90f2'}">${iconName}</span>
+        <span>${displayName}</span>
+        <span class="node-type-badge">${badge}</span>
+      </div>
+      <div class="node-item-meta">${entry.properties.severity} · ${new Date(entry.properties.created_at).toLocaleTimeString()}</div>
+      <div class="node-item-note">${note}</div>
+    `;
+    
+    div.onclick = () => {
+      switchTab('nodes');
+      if (entry.type === 'marker') {
+        map.setView(entry.leafletLayer.getLatLng(), Math.max(map.getZoom(), 19));
+        setTimeout(() => entry.leafletLayer.openPopup(), 300);
+      } else if (entry.type === 'line') {
+        map.fitBounds(entry.leafletLayer.getBounds(), { padding: [40, 40] });
+        setTimeout(() => entry.leafletLayer.openPopup(), 300);
+      }
+    };
+
+    container.appendChild(div);
+  });
+}
+
+// ----------------------------------------------------------------
+// STATS UPDATE
+// ----------------------------------------------------------------
+function updateStats() {
+  const markers = allLayers.filter(l => l.type === 'marker').length;
+  const lines = allLayers.filter(l => l.type === 'line').length;
+  const critical = allLayers.filter(l => l.properties.severity === 'Crítico').length;
+
+  document.getElementById('stat-nodes').textContent = markers;
+  document.getElementById('stat-lines').textContent = lines;
+  document.getElementById('stat-critical').textContent = critical;
+}
+
+// ----------------------------------------------------------------
+// GEOJSON EXPORT
+// ----------------------------------------------------------------
+function exportGeoJSON() {
+  const metadata = {
+    export_version: '2.0',
+    export_timestamp: new Date().toISOString(),
+    app_name: 'NASSCO Field Terminal',
+    work_order: document.getElementById('wo_number').value || null,
+    client: document.getElementById('client').value || null,
+    city: document.getElementById('city').value || null,
+    inspection_date: document.getElementById('inspection_date').value || null,
+    address: document.getElementById('address').value || null,
+    nassco_protocol: document.getElementById('nassco_protocol').value || null,
+    pipe_material: document.getElementById('pipe_material').value || null,
+    pipe_diameter_inches: document.getElementById('pipe_diameter').value || null,
+    inspection_objective: document.getElementById('inspection_objective').value || null,
+    pre_cleaning: document.getElementById('pre_cleaning').value || null,
+    diagnostic_hardware: document.getElementById('diagnostic_hardware').value || null,
+    hydraulic_isolation_bypass: document.getElementById('bypass_plugs').checked,
+    traffic_control_mot_required: document.getElementById('traffic_control').checked,
+    site_notes: document.getElementById('site_notes').value || null,
+    total_nodes: allLayers.filter(l => l.type === 'marker').length,
+    total_segments: allLayers.filter(l => l.type === 'line').length,
+    total_features: allLayers.length,
+  };
+
+  const features = [];
+
+  allLayers.forEach(entry => {
+    const layer = entry.leafletLayer;
+    let geometry = null;
+    const props = { ...entry.properties, feature_type: entry.type };
+
+    if (entry.type === 'marker') {
+      const ll = layer.getLatLng();
+      geometry = { type: 'Point', coordinates: [ll.lng, ll.lat] };
+    } else if (entry.type === 'line') {
+      const lls = layer.getLatLngs();
+      geometry = { type: 'LineString', coordinates: lls.map(ll => [ll.lng, ll.lat]) };
+    } else if (entry.type === 'polygon') {
+      const rings = layer.getLatLngs();
+      const coords = (Array.isArray(rings[0]) ? rings[0] : rings).map(ll => [ll.lng, ll.lat]);
+      if (coords.length > 0) coords.push(coords[0]); 
+      geometry = { type: 'Polygon', coordinates: [coords] };
+    }
+
+    if (geometry) {
+      features.push({ type: 'Feature', geometry, properties: props });
+    }
+  });
+
+  const geojson = { type: 'FeatureCollection', metadata, features };
+
+  const wo = document.getElementById('wo_number').value || 'NASSCO_EXPORT';
+  const date = document.getElementById('inspection_date').value || new Date().toISOString().split('T')[0];
+  const filename = `${wo}_${date}_NASSCO.geojson`;
+
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/geo+json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ----------------------------------------------------------------
+// UI HELPERS
+// ----------------------------------------------------------------
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + tabId));
+}
+
+function toggleSection(header) {
+  header.classList.toggle('collapsed');
+  header.nextElementSibling.classList.toggle('collapsed');
+}
+
+function updateWoBadge() {
+  const val = document.getElementById('wo_number').value;
+  const badge = document.getElementById('wo-badge');
+  const text = document.getElementById('wo-badge-text');
+  if (val) {
+    badge.style.display = 'flex';
+    text.textContent = 'WO — ' + val;
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function showToolHint(text) {
+  const el = document.getElementById('tool-hint');
+  document.getElementById('tool-hint-text').textContent = text;
+  el.style.display = 'flex';
+}
+
+function hideToolHint() {
+  document.getElementById('tool-hint').style.display = 'none';
+}
+
+function locateUser() {
+  if (!navigator.geolocation) {
+    showToast(i18n[currentLang].toast_gps_err, 'error', 'gps_off');
+    return;
+  }
+  showToast(i18n[currentLang].toast_gps_get, 'warning', 'gps_fixed');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      map.setView([latitude, longitude], 20);
+      showToast(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} (±${Math.round(accuracy)}m)`, 'success', 'my_location');
+    },
+    err => { showToast('Error GPS: ' + err.message, 'error', 'gps_off'); },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function centerMapOnInput() {
+  const lat = parseFloat(document.getElementById('center_lat').value);
+  const lng = parseFloat(document.getElementById('center_lng').value);
+  if (isNaN(lat) || isNaN(lng)) {
+    showToast(i18n[currentLang].toast_valid_coords, 'error', 'error');
+    return;
+  }
+  map.setView([lat, lng], 19);
+}
+
+function clearAllLayers() {
+  if (!confirm(i18n[currentLang].toast_clear_confirm)) return;
+  drawnItems.clearLayers();
+  allLayers = [];
+  nodeCounter = 0;
+  lineCounter = 0;
+  refreshNodeLog();
+  updateStats();
+}
+
+function resetSession() {
+  if (!confirm(i18n[currentLang].toast_reset_confirm)) return;
+  drawnItems.clearLayers();
+  allLayers = [];
+  nodeCounter = 0;
+  lineCounter = 0;
+  document.querySelectorAll('input, select, textarea').forEach(el => {
+    if (el.id === 'lang_selector') return;
+    if (el.type === 'checkbox') el.checked = false;
+    else if (el.type === 'date') el.value = new Date().toISOString().split('T')[0];
+    else if (el.tagName === 'SELECT') el.selectedIndex = 0;
+    else el.value = '';
+  });
+  updateWoBadge();
+  refreshNodeLog();
+  updateStats();
+}
+
+// ----------------------------------------------------------------
+// TOAST SYSTEM
+// ----------------------------------------------------------------
+function showToast(message, type = 'success', icon = 'info') {
+  const iconMap = { success: 'check_circle', warning: 'warning', error: 'error', info: 'info' };
+  const finalIcon = icon || iconMap[type];
+
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<span class="material-symbols-outlined">${finalIcon}</span><span>${message}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.animation = 'toast-in 0.3s ease reverse';
+    setTimeout(() => toast.remove(), 300);
+  }, 3200);
+}
+
+// ----------------------------------------------------------------
+// BOOT
+// ----------------------------------------------------------------
+document.addEventListener('DOMContentLoaded', () => {
+  initMap();
+  changeLanguage('es'); // Default initial language
+  showToast(i18n[currentLang].toast_ready, 'success', 'satellite_alt');
+});
+</script>
+</body>
+</html>
